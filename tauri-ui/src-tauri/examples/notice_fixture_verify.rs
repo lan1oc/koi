@@ -40,7 +40,7 @@ fn run(target: &Path, data_dir: &Path) -> Result<Value, String> {
     }
     let project_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     seed_file(
-        &project_root.join("enterprise_classification.db"),
+        &project_root.join("tauri-ui/src-tauri/resources/classification-seed.db"),
         &data_dir.join("enterprise_classification.db"),
     )?;
     copy_tree(

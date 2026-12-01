@@ -74,6 +74,7 @@ if (releaseManifest.format !== 'koi-portable-v1'
 verifyPortableArchive(portable, {
   releaseManifestPath,
   portableMarkerPath,
+  requirePublicClassificationSeed: true,
   expectedTrees: strictRelease ? [
     { prefix: 'koi', root: appDir },
     { prefix: 'koi-data', root: dataDir },

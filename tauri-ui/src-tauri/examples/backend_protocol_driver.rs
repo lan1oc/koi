@@ -97,7 +97,7 @@ fn prepare_isolated_data(data_dir: &Path) -> Result<(), String> {
         .map_err(|error| format!("create isolated home: {error}"))?;
     let project_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     seed_file(
-        &project_root.join("enterprise_classification.db"),
+        &project_root.join("tauri-ui/src-tauri/resources/classification-seed.db"),
         &data_dir.join("enterprise_classification.db"),
     )?;
     copy_missing_tree(

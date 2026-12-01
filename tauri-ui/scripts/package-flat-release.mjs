@@ -14,10 +14,12 @@ import {
   assertGitTrackedInputs,
   assertPinnedReleaseVersion,
   cargoTargetCandidates,
+  PUBLIC_CLASSIFICATION_SEED,
   readBuildSourceStamp,
   readReleaseVersions,
   resolveStrictSourceRevision,
   validateRustOnlyContract,
+  verifyPublicClassificationSeed,
 } from './release-gates.mjs';
 
 const uiDir = path.dirname(fileURLToPath(import.meta.url));
@@ -232,7 +234,7 @@ function refreshImmutableSeeds() {
     path.join(seedDir, 'templates'),
   );
   copyEntry(
-    path.join(projectRoot, 'enterprise_classification.db'),
+    path.join(projectRoot, PUBLIC_CLASSIFICATION_SEED),
     path.join(seedDir, 'enterprise_classification.db'),
   );
 }
@@ -313,6 +315,7 @@ function writeManifest(appVersion, sourceRevision) {
 }
 
 const appVersion = readAppVersion();
+verifyPublicClassificationSeed(path.join(projectRoot, PUBLIC_CLASSIFICATION_SEED));
 const sourceRevision = strictRelease
   ? resolveStrictSourceRevision(projectRoot, requestedSourceRevision)
   : (requestedSourceRevision || null);
@@ -322,7 +325,7 @@ if (strictRelease) {
     'tauri-ui/src-tauri/resources/report-template-placeholder',
     'archive-runtime',
     'archive-runtime.lock.json',
-    'enterprise_classification.db',
+    PUBLIC_CLASSIFICATION_SEED,
     'modules/data_processing/templates',
     'pdfium-runtime',
     'pdfium-runtime.lock.json',

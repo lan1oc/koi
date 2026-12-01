@@ -17,6 +17,7 @@ import {
   resolveStrictSourceRevision,
   sha256File,
   validateRustOnlyContract,
+  verifyPublicClassificationSeed,
   verifyPortableArchive,
   verifySupplyChainInputs,
 } from './release-gates.mjs';
@@ -142,8 +143,9 @@ if (strictRelease) assertCleanReleaseTree(dataDir, { label: 'Portable data direc
 for (const [filePath, label] of [
   [path.join(appDir, 'koi.exe'), 'Rust application executable'],
   [path.join(appDir, 'version.txt'), 'Application version marker'],
-  [path.join(appDir, 'seed', 'enterprise_classification.db'), 'Immutable database seed'],
 ]) requireRegularFile(filePath, label);
+verifyPublicClassificationSeed(path.join(appDir, 'seed', 'enterprise_classification.db'));
+if (strictRelease) verifyPublicClassificationSeed(path.join(dataDir, 'enterprise_classification.db'));
 for (const [directory, label] of [
   [path.join(appDir, 'seed', 'Report_Template'), 'Immutable report-template seed'],
   [path.join(appDir, 'seed', 'templates'), 'Immutable data-template seed'],
@@ -210,6 +212,7 @@ if (fs.existsSync(portablePath) || requireSupplyChain) {
   verifyPortableArchive(portablePath, {
     releaseManifestPath,
     portableMarkerPath,
+    requirePublicClassificationSeed: true,
     expectedTrees: strictRelease ? [
       { prefix: 'koi', root: appDir },
       { prefix: 'koi-data', root: dataDir },

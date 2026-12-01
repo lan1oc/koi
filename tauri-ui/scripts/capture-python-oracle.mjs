@@ -7,6 +7,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const BASELINE_REVISION = 'f059eacf18de2bc2c888d901d257a59cbe8e12ca';
+const BASELINE_SOURCE_SHA256 = '3760465bb0582740862c818b21787e80b76ecf3d1472cc2f26d18746c00e9d5d';
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptsDir, '..', '..');
 const contractPath = path.join(projectRoot, 'contracts', 'backend-commands.json');
@@ -14,6 +15,7 @@ const contractPath = path.join(projectRoot, 'contracts', 'backend-commands.json'
 function parseArgs(argv) {
   const options = {
     oracleRoot: '',
+    reuseLegacy: '',
     rustDriver: path.join(projectRoot, 'tauri-ui', 'src-tauri', 'target', 'debug', 'examples', 'backend_protocol_driver.exe'),
     output: path.join(projectRoot, 'tauri-ui', 'src-tauri', 'fixtures', 'python_oracle', 'command_boundaries.v1.json'),
     python: process.env.PYTHON || 'python.exe',
@@ -21,13 +23,14 @@ function parseArgs(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const key = argv[index];
     const value = argv[index + 1];
-    if (key === '--oracle-root' || key === '--rust-driver' || key === '--output' || key === '--python') {
+    if (key === '--oracle-root' || key === '--rust-driver' || key === '--output' || key === '--python' || key === '--reuse-legacy') {
       if (!value) throw new Error(`${key} requires a value`);
       const property = {
         '--oracle-root': 'oracleRoot',
         '--rust-driver': 'rustDriver',
         '--output': 'output',
         '--python': 'python',
+        '--reuse-legacy': 'reuseLegacy',
       }[key];
       options[property] = value;
       index += 1;
@@ -51,10 +54,6 @@ function runGit(root, args) {
 }
 
 function requireCleanBaseline(root) {
-  const revision = runGit(root, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  if (revision !== BASELINE_REVISION) {
-    throw new Error(`Oracle checkout must be ${BASELINE_REVISION}; found ${revision}`);
-  }
   const status = runGit(root, ['status', '--porcelain=v1', '--untracked-files=all']);
   if (status) throw new Error(`Oracle checkout must be clean:\n${status}`);
 }
@@ -132,11 +131,14 @@ function copyMissingTree(source, destination) {
 function prepareLegacyData(oracleRoot, dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.copyFileSync(
-    path.join(oracleRoot, 'enterprise_classification.db'),
+    path.join(projectRoot, 'tauri-ui', 'src-tauri', 'resources', 'classification-seed.db'),
     path.join(dataDir, 'enterprise_classification.db'),
     fs.constants.COPYFILE_EXCL,
   );
-  copyMissingTree(path.join(oracleRoot, 'Report_Template'), path.join(dataDir, 'Report_Template'));
+  copyMissingTree(
+    path.join(projectRoot, 'tauri-ui', 'src-tauri', 'resources', 'report-template-placeholder'),
+    path.join(dataDir, 'Report_Template'),
+  );
   copyMissingTree(
     path.join(oracleRoot, 'modules', 'data_processing', 'templates'),
     path.join(dataDir, 'templates'),
@@ -243,7 +245,7 @@ class LineClient {
 }
 
 function startClients(options, legacyData, rustData) {
-  const python = spawn(options.python, ['modules/backend_api/main.py'], {
+  const python = !options.reuseLegacy && spawn(options.python, ['modules/backend_api/main.py'], {
     cwd: options.oracleRoot,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -263,7 +265,7 @@ function startClients(options, legacyData, rustData) {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   return {
-    python: new LineClient(python, 'Python oracle'),
+    python: python ? new LineClient(python, 'Python oracle') : null,
     rust: new LineClient(rust, 'Rust driver'),
   };
 }
@@ -405,6 +407,13 @@ function normalize(value, roots, key = '') {
 function responseComparable(command, response) {
   const clone = structuredClone(response);
   if (command === 'app.version' && clone?.data?.version) clone.data.version = '<VERSION>';
+  if (command === 'info.enterprise.classification.get' && clone?.data?.success) {
+    // Keep only the response shape. Classification behavior has isolated CRUD fixtures.
+    clone.data.groups = [];
+    clone.data.total_companies = 0;
+    clone.data.total_groups = 0;
+    clone.data.message = '<CLASSIFICATION_RESULT>';
+  }
   return clone;
 }
 
@@ -444,6 +453,18 @@ function assertNoSecrets(value, key = '') {
 
 const options = parseArgs(process.argv.slice(2));
 requireCleanBaseline(options.oracleRoot);
+const sourceManifest = legacySourceManifest(options.oracleRoot);
+if (sourceManifest.sha256 !== BASELINE_SOURCE_SHA256) {
+  throw new Error('Oracle source files do not match the reviewed v3.1.4 baseline.');
+}
+const reviewed = options.reuseLegacy ? JSON.parse(fs.readFileSync(options.reuseLegacy, 'utf8')) : null;
+if (reviewed && (reviewed.format !== 'koi-python-oracle-command-boundaries-v1'
+  || reviewed.baseline?.revision !== BASELINE_REVISION
+  || reviewed.baseline?.sourceManifest?.sha256 !== sourceManifest.sha256
+  || reviewed.baseline?.sourceManifest?.fileCount !== sourceManifest.fileCount)) {
+  throw new Error('The reviewed legacy responses must match the clean baseline source manifest.');
+}
+const reviewedCases = new Map(reviewed?.cases.map(item => [item.command, item]));
 if (!fs.statSync(options.rustDriver, { throwIfNoEntry: false })?.isFile()) {
   throw new Error(`Rust driver is missing: ${options.rustDriver}\nRun cargo build --example backend_protocol_driver first.`);
 }
@@ -504,24 +525,29 @@ try {
     }
     const pythonPayload = boundaryPayload(name, legacyData);
     const rustPayload = boundaryPayload(name, rustData);
+    const payload = normalize(rustPayload, roots);
+    const existing = reviewedCases.get(name);
+    if (reviewed && (!existing?.python || JSON.stringify(payload) !== JSON.stringify(existing.payload))) {
+      throw new Error('The reviewed legacy case does not match the request for ' + name);
+    }
     process.stderr.write(`capture ${name}\n`);
     let pythonRaw;
     let rustRaw;
     try {
       [pythonRaw, rustRaw] = await Promise.all([
-        clients.python.request({ command: name, payload: pythonPayload }, 30_000),
+        clients.python?.request({ command: name, payload: pythonPayload }, 30_000),
         clients.rust.request({ command: name, payload: rustPayload }, 30_000),
       ]);
     } catch (error) {
       throw new Error(`Boundary capture failed for ${name}: ${error.message}`);
     }
-    const python = normalize(responseComparable(name, pythonRaw), roots);
+    const python = reviewed ? responseComparable(name, existing.python) : normalize(responseComparable(name, pythonRaw), roots);
     const rust = normalize(responseComparable(name, rustRaw), roots);
     const equal = JSON.stringify(python) === JSON.stringify(rust);
     const record = {
       command: name,
       scenario: 'safe-boundary',
-      payload: normalize(rustPayload, roots),
+      payload,
       python,
       rust,
       equal,
@@ -530,11 +556,10 @@ try {
     cases.push(record);
   }
 } finally {
-  clients.python.close();
+  clients.python?.close();
   clients.rust.close();
 }
 
-const sourceManifest = legacySourceManifest(options.oracleRoot);
 const currentRustSource = rustSourceManifest();
 const output = {
   format: 'koi-python-oracle-command-boundaries-v1',

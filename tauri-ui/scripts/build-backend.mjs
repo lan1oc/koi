@@ -5,9 +5,11 @@ import {
   assertCleanReleaseTree,
   assertPinnedReleaseVersion,
   cargoTargetCandidates,
+  PUBLIC_CLASSIFICATION_SEED,
   readReleaseVersions,
   resolveStrictSourceRevision,
   validateRustOnlyContract,
+  verifyPublicClassificationSeed,
   writeBuildSourceStamp,
 } from './release-gates.mjs';
 
@@ -39,6 +41,7 @@ if (strictRelease) {
 }
 
 const inventory = validateRustOnlyContract(projectRoot);
+verifyPublicClassificationSeed(path.join(projectRoot, PUBLIC_CLASSIFICATION_SEED));
 const modulesRoot = path.join(projectRoot, 'modules');
 if (fs.existsSync(modulesRoot)) {
   assertCleanReleaseTree(modulesRoot, {

@@ -12,7 +12,7 @@
   },
   "rustSourceManifest": {
     "fileCount": 66,
-    "sha256": "3c9367f72dcc29b8d3321bc01d22e9e8cc1419f40b93364cc47c52250aa6d0b5"
+    "sha256": "8c69ab8676edd757c866f6aa21b178a706e46d74f5ad5f255f8694edb1ea6233"
   },
   "normalization": [
     "isolated temporary roots",
@@ -48,8 +48,8 @@
     },
     {
       "file": "tauri-ui/src-tauri/fixtures/python_oracle/command_boundaries.v1.json",
-      "bytes": 422227,
-      "sha256": "74839336cc63399171b9480ef79e265e049163f423a2bfc6f0390d0ae2d3c73d"
+      "bytes": 288619,
+      "sha256": "6a90ac2c408141b851ddf288e7e64d74f935cd09edbd0c176e25612b2afbdcdf"
     },
     {
       "file": "tauri-ui/src-tauri/fixtures/python_oracle/document_conversion.v1.json",
@@ -58,8 +58,8 @@
     },
     {
       "file": "tauri-ui/src-tauri/fixtures/python_oracle/pdf_notice.v1.json",
-      "bytes": 3196,
-      "sha256": "e3521f653aadd398fe2ffd56481c078927b2d53d390bbe6dbd7aefcf567ab18c"
+      "bytes": 3192,
+      "sha256": "7f4f22aa02e53265d18658ad55ab64632779e28ba40df0ebbea61d4e17dea8c0"
     }
   ],
   "summary": {
@@ -11727,8 +11727,8 @@
       "capabilityStatus": "equivalent",
       "verificationStatus": "verified",
       "comparison": {
-        "safeBoundary": "exact",
-        "rationale": "The redacted safe-boundary response is identical after documented normalization."
+        "safeBoundary": "explained-difference",
+        "rationale": "The capability is preserved with additive typed fields or deterministic diagnostics; executable evidence is linked below."
       },
       "request": {
         "fieldsObserved": [

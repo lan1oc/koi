@@ -49,14 +49,18 @@ export const REQUIRED_SUPPLY_CHAIN_INPUTS = Object.freeze([
   'tauri-ui/src-tauri/src/backend/external_tools.lock.json',
   'tauri-ui/src-tauri/tauri.conf.json',
   'tauri-ui/src-tauri/resources/report-template-placeholder/README.md',
+  'tauri-ui/src-tauri/resources/classification-seed.db',
 ]);
 
 const PRIVATE_DIRECTORY_NAMES = new Set([
   '.koi_agent_sessions',
+  '.koi-agent-sessions',
+  '.koi-model-responses',
   '.koi-runtime',
   '.retest-control',
   'aiqicha_browser_profile',
   'ebwebview',
+  'enterprise-webview2',
   'logs',
   'tyc_browser_profile',
   'webview2',
@@ -70,6 +74,7 @@ const PRIVATE_FILE_NAMES = new Set([
   '.koi_notice_process_state.json',
   '.env',
   '.env.local',
+  'auth.local.json',
   'config.json',
   'cookies',
   'cookies.sqlite',
@@ -94,6 +99,16 @@ function runGit(projectRoot, args) {
 
 export function sha256File(filePath) {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+export const PUBLIC_CLASSIFICATION_SEED = 'tauri-ui/src-tauri/resources/classification-seed.db';
+const PUBLIC_CLASSIFICATION_SEED_SHA256 = '131851c0ad1efddc07531aadb849eafb29303871a6a595077144c520b99f135f';
+
+export function verifyPublicClassificationSeed(filePath) {
+  requireRegularFile(filePath, 'Public classification database seed');
+  if (sha256File(filePath) !== PUBLIC_CLASSIFICATION_SEED_SHA256) {
+    throw new Error('The public classification database must match the reviewed, empty seed.');
+  }
 }
 
 export function requireRegularFile(filePath, label = 'File') {
@@ -396,7 +411,8 @@ export function forbiddenReleaseEntryReason(relativePath, { includePrivateState 
       return 'loose Python artifact';
     }
     if (includePrivateState && (PRIVATE_DIRECTORY_NAMES.has(lower) || PRIVATE_FILE_NAMES.has(lower)
-      || lower.endsWith('.log'))) {
+      || lower.startsWith('config.json.') || lower.startsWith('secrets.dpapi.json.')
+      || /\.(?:local|secrets?|credentials)\.json$|\.(?:log|har|pcap|pcapng|dmp)$/.test(lower))) {
       return 'private runtime state';
     }
   }
@@ -638,9 +654,18 @@ export function verifyPortableArchive(zipPath, {
   releaseManifestPath,
   portableMarkerPath,
   expectedTrees = [],
+  requirePublicClassificationSeed = false,
 } = {}) {
   const inventory = readZipInventory(zipPath);
   const archivedNames = validatePortableEntryInventory(inventory.entries);
+  if (requirePublicClassificationSeed) {
+    for (const name of ['koi/seed/enterprise_classification.db', 'koi-data/enterprise_classification.db']) {
+      const database = readZipEntry(inventory, name, 128 * 1024);
+      if (crypto.createHash('sha256').update(database).digest('hex') !== PUBLIC_CLASSIFICATION_SEED_SHA256) {
+        throw new Error('Portable archive contains a database other than the reviewed empty seed: ' + name);
+      }
+    }
+  }
   for (const [entryName, externalPath] of [
     ['release-manifest.json', releaseManifestPath],
     ['koi-portable.marker', portableMarkerPath],
